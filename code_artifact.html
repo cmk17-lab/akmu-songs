@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>악뮤 노래 취향표</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- html2canvas CDN (PNG 이미지 저장용) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <!-- Pretendard 웹폰트 -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" />
+  <style>
+    body {
+      font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+      background-color: #FAF9F6;
+      color: #1F2421;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    #capture-area {
+      font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+    }
+
+    .album-row {
+      transition: transform 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
+    }
+
+    .album-row:active {
+      transform: scale(0.985);
+    }
+
+    /* 모달 애니메이션 */
+    .modal-backdrop {
+      transition: opacity 0.2s ease;
+    }
+
+    .modal-panel {
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-[#4A7C6A]/20 selection:text-[#1F2421]">
+
+  <!-- 토스트 알림 (alert 대체) -->
+  <div
+    id="toast"
+    class="fixed top-5 left-1/2 -translate-x-1/2 z-[60] bg-[#1F2421] text-white text-xs sm:text-sm font-medium px-5 py-2.5 rounded-full shadow-lg opacity-0 pointer-events-none -translate-y-2 transition-all duration-300 whitespace-nowrap"
+  >
+    <span id="toast-text">알림</span>
+  </div>
+
+  <main class="max-w-2xl mx-auto px-4 sm:px-6 py-7 sm:py-10">
+
+    <!-- 원스톱 캡처 영역 (화면에 보이는 이 카드가 곧 저장될 최종 PNG 이미지) -->
+    <section
+      id="capture-area"
+      class="bg-white border border-[#E6E4DC] rounded-3xl p-5 sm:p-8 shadow-sm"
+    >
+      <!-- 상단 제목 (영어 문구 없음, 중앙 정렬) -->
+      <header class="pb-5 mb-5 border-b border-[#EFECE4] text-center">
+        <h1 class="text-2xl sm:text-[28px] font-extrabold tracking-tight text-[#1F2421]">
+          악뮤 노래 취향표
+        </h1>
+      </header>
+
+      <!-- 앨범 리스트 그리드 (클릭 시 곡 선택창 오픈) -->
+      <div id="album-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-3.5">
+        <!-- JavaScript로 렌더링 -->
+      </div>
+    </section>
+
+    <!-- 하단 컨트롤 버튼 (캡처 영역 밖) -->
+    <div class="mt-5 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+      <button
+        id="reset-btn"
+        type="button"
+        class="inline-flex items-center justify-center gap-1.5 px-5 py-3.5 rounded-2xl bg-white hover:bg-[#F2F1ED] text-[#5C615E] border border-[#E2E0D8] font-semibold text-sm shadow-sm transition active:scale-[0.98] sm:w-auto"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+        선택 초기화
+      </button>
+
+      <button
+        id="download-btn"
+        type="button"
+        class="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-[#4A7C6A] hover:bg-[#3C6657] text-white font-bold text-sm sm:text-base shadow-md shadow-[#4A7C6A]/20 transition active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed"
+      >
+        <svg id="download-icon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4" />
+        </svg>
+        <svg id="download-spinner" class="w-5 h-5 animate-spin hidden" fill="none" viewBox="0 0 24 24">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+        </svg>
+        <span id="download-text">이미지로 저장하기 (PNG)</span>
+      </button>
+    </div>
+
+  </main>
+
+  <!-- 곡 선택 모달 / 바텀시트 -->
+  <div
+    id="track-modal"
+    class="fixed inset-0 z-50 flex items-end sm:items-center justify-center hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modal-album-title"
+  >
+    <!-- 배경 어둡게 -->
+    <div id="modal-backdrop" class="modal-backdrop fixed inset-0 bg-black/40 backdrop-blur-[2px] opacity-0"></div>
+
+    <!-- 모달 패널 -->
+    <div
+      id="modal-panel"
+      class="modal-panel relative z-10 w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-[#E6E4DC] max-h-[82vh] flex flex-col translate-y-8 opacity-0"
+    >
+      <!-- 모바일 드래그 핸들 -->
+      <div class="sm:hidden flex justify-center pt-2.5 pb-1">
+        <div class="w-10 h-1 rounded-full bg-[#DCDAD2]"></div>
+      </div>
+
+      <!-- 모달 헤더 -->
+      <div class="flex items-center gap-3.5 px-5 py-4 border-b border-[#EFECE4]">
+        <div id="modal-cover-box" class="w-14 h-14 rounded-xl overflow-hidden shrink-0 border border-black/5 bg-[#EFECE4]">
+          <!-- 커버 렌더링 -->
+        </div>
+
+        <div class="flex-1 min-w-0">
+          <h2 id="modal-album-title" class="text-lg font-extrabold text-[#1F2421] truncate">
+            앨범명
+          </h2>
+          <div class="mt-1.5 flex items-center gap-2">
+            <!-- 커버 변경 버튼 (테스트용 로컬 이미지 업로드) -->
+            <input type="file" id="modal-cover-input" accept="image/*" class="hidden" />
+            <label
+              for="modal-cover-input"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F4F3EE] hover:bg-[#E8E6DE] text-[#4B504D] text-[11px] font-semibold cursor-pointer transition"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              커버 변경
+            </label>
+          </div>
+        </div>
+
+        <!-- 닫기 버튼 -->
+        <button
+          id="modal-close-btn"
+          type="button"
+          aria-label="닫기"
+          class="p-2 rounded-full text-[#7D827F] hover:text-[#1F2421] hover:bg-[#F2F1ED] transition"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- 트랙 리스트 (스크롤 가능) -->
+      <div id="modal-track-list" class="p-4 overflow-y-auto flex-1 space-y-2">
+        <!-- JavaScript로 렌더링 -->
+      </div>
+
+      <!-- 모달 하단 ('선택 안 함' 버튼) -->
+      <div class="p-4 pt-2 border-t border-[#EFECE4] bg-white rounded-b-3xl">
+        <button
+          id="modal-clear-btn"
+          type="button"
+          class="w-full py-3 rounded-xl bg-[#F5F4F0] hover:bg-[#EAE8E1] text-[#5C615E] text-sm font-semibold transition active:scale-[0.98]"
+        >
+          선택 안 함
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // [앨범 및 수록곡 데이터]
+    // 나중에 실제 앨범 커버 이미지 파일을 같은 폴더에 넣고,
+    // 각 앨범의 cover: "" 안에 파일명(예: "kpopstar.jpg", "play.jpg")을 적으면
+    // 처음부터 모든 앨범 커버가 자동으로 표시됩니다.
+    // =========================================================================
+    const ALBUMS = [
+      {
+        id: 'kpop-star',
+        title: 'Kpop star',
+        cover: '', // 예: 'kpopstar.jpg'
+        gradient: 'linear-gradient(135deg, #FBD8BE 0%, #F2A896 100%)',
+        accentBg: '#DC745D',
+        tracks: [
+          '다리꼬지마',
+          '매력있어',
+          'I want you back (커버)',
+          '못나니',
+          'One of a kind (커버)',
+          '착시현상',
+          '라면인건가',
+          '링딩동 (커버)',
+          '크레센도',
+          '사랑은 은하수 다방에서 (커버)',
+          '외국인의 고백',
+          'Officially missing you (커버)',
+          '뜨거운 안녕 (커버)',
+          'Mmmbop (커버)'
+        ]
+      },
+      {
+        id: 'play',
+        title: 'Play',
+        cover: '', // 예: 'play.jpg'
+        gradient: 'linear-gradient(135deg, #C3E6D0 0%, #83C2A6 100%)',
+        accentBg: '#4E9476',
+        tracks: [
+          'Give Love',
+          '200%',
+          '얼음들',
+          '지하철에서',
+          '가르마',
+          '인공잔디',
+          '안녕',
+          '작은별',
+          '길이나',
+          '소재',
+          'Galaxy'
+        ]
+      },
+      {
+        id: 'spring',
+        title: '사춘기 상',
+        cover: '', // 예: 'spring.jpg'
+        gradient: 'linear-gradient(135deg, #D1ECCB 0%, #98D1AD 100%)',
+        accentBg: '#579C73',
+        tracks: [
+          'RE-BYE',
+          '사람들이 움직이는 게',
+          '새삼스럽게 왜',
+          '초록창가',
+          '사소한 것에서',
+          '주변인'
+        ]
+      },
+      {
+        id: 'winter',
+        title: '사춘기 하',
+        cover: '', // 예: 'winter.jpg'
+        gradient: 'linear-gradient(135deg, #CEE0F5 0%, #95B6DC 100%)',
+        accentBg: '#5981B0',
+        tracks: [
+          '생방송',
+          '리얼리티',
+          '오랜 날 오랜 밤',
+          '못생긴 척',
+          'CHOCOLADY',
+          'YOU KNOW ME',
+          '집에 돌아오는 길',
+          '그때 그 아이들은'
+        ]
+      },
+      {
+        id: 'sailing',
+        title: '항해',
+        cover: '', // 예: 'sailing.jpg'
+        gradient: 'linear-gradient(135deg, #B2CADE 0%, #6690AB 100%)',
+        accentBg: '#3E6C8A',
+        tracks: [
+          '뱃노래',
+          '물 만난 물고기',
+          '어떻게 이별까지 사랑하겠어, 널 사랑하는 거지',
+          '달',
+          'FREEDOM',
+          '더 사랑해줄걸',
+          '고래',
+          '밤 끝없는 밤',
+          '작별인사',
+          '시간을 갖자'
+        ]
+      },
+      {
+        id: 'next-episode',
+        title: 'NEXT EPISODE',
+        cover: '', // 예: 'next_episode.jpg'
+        gradient: 'linear-gradient(135deg, #DCD1EB 0%, #AC99C9 100%)',
+        accentBg: '#78619E',
+        tracks: [
+          '전쟁터 (with 이선희)',
+          '낙하 (with 아이유)',
+          'BENCH (with Zion.T)',
+          '째깍째깍째깍 (with Beenzino)',
+          '맞짱 (with 잔나비 최정훈)',
+          'Stupid love song (with Crush)',
+          'EVEREST (with Sam Kim)'
+        ]
+      },
+      {
+        id: 'love-episode',
+        title: 'LOVE EPISODE',
+        cover: '', // 예: 'love_episode.jpg'
+        gradient: 'linear-gradient(135deg, #FBD5E1 0%, #EEA2BA 100%)',
+        accentBg: '#CE6789',
+        tracks: [
+          'Hero',
+          '롱디',
+          '케익의 평화',
+          '답답해'
+        ]
+      },
+      {
+        id: 'blooming',
+        title: '개화',
+        cover: '', // 예: 'blooming.jpg'
+        gradient: 'linear-gradient(135deg, #FCE9BD 0%, #F0C67A 100%)',
+        accentBg: '#C4913B',
+        tracks: [
+          '소문의 낙원',
+          '봄 색깔',
+          '벌레를 내고',
+          '기쁨, 슬픔, 아름다운 마음',
+          '햇빛 bless you',
+          'Tent',
+          '어린 부부',
+          '옳은 사람',
+          '우아한 아침 식사',
+          '난민들의 축제',
+          '얼룩'
+        ]
+      },
+      {
+        id: 'single',
+        title: '싱글',
+        cover: '', // 예: 'single.jpg'
+        gradient: 'linear-gradient(135deg, #C2E3E3 0%, #80BCBC 100%)',
+        accentBg: '#468787',
+        tracks: [
+          '시간과 낙엽',
+          '나무',
+          'DINOSAUR',
+          'MY DARLING',
+          'HAPPENING',
+          'Love Lee',
+          '후라이의 꿈',
+          '손님'
+        ]
+      },
+      {
+        id: 'ost-cm',
+        title: 'OST&CM송',
+        cover: '', // 예: 'ost_cm.jpg'
+        gradient: 'linear-gradient(135deg, #EAE0D6 0%, #CAB6A6 100%)',
+        accentBg: '#8F735F',
+        tracks: [
+          'I Love You',
+          'Be With You',
+          '가나다같이',
+          'Drift',
+          'WORLD LOVE',
+          'WE ARE ALL ADVENTURERS',
+          'Million Stars',
+          'DADA'
+        ]
+      }
+    ];
+
+    // 상태 관리
+    const state = {
+      selected: {},        // { albumId: '곡 제목' | null }
+      customCovers: {},    // 사용자가 업로드한 테스트용 커버 DataURL
+      activeAlbumId: null  // 현재 모달이 열려 있는 앨범 ID
+    };
+
+    ALBUMS.forEach(album => {
+      state.selected[album.id] = null;
+    });
+
+    // DOM 요소
+    const albumGridEl = document.getElementById('album-grid');
+    const resetBtnEl = document.getElementById('reset-btn');
+    const downloadBtnEl = document.getElementById('download-btn');
+    const downloadIconEl = document.getElementById('download-icon');
+    const downloadSpinnerEl = document.getElementById('download-spinner');
+    const downloadTextEl = document.getElementById('download-text');
+
+    const modalEl = document.getElementById('track-modal');
+    const modalBackdropEl = document.getElementById('modal-backdrop');
+    const modalPanelEl = document.getElementById('modal-panel');
+    const modalCoverBoxEl = document.getElementById('modal-cover-box');
+    const modalAlbumTitleEl = document.getElementById('modal-album-title');
+    const modalCoverInputEl = document.getElementById('modal-cover-input');
+    const modalCloseBtnEl = document.getElementById('modal-close-btn');
+    const modalTrackListEl = document.getElementById('modal-track-list');
+    const modalClearBtnEl = document.getElementById('modal-clear-btn');
+
+    const toastEl = document.getElementById('toast');
+    const toastTextEl = document.getElementById('toast-text');
+
+    // 토스트 알림 함수
+    let toastTimer = null;
+    function showToast(message) {
+      toastTextEl.textContent = message;
+      toastEl.classList.remove('opacity-0', 'pointer-events-none', '-translate-y-2');
+      toastEl.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toastEl.classList.remove('opacity-100', 'translate-y-0');
+        toastEl.classList.add('opacity-0', 'pointer-events-none', '-translate-y-2');
+      }, 2200);
+    }
+
+    // 현재 표시할 앨범 커버 소스 반환
+    function getCoverSrc(album) {
+      return state.customCovers[album.id] || album.cover || '';
+    }
+
+    // 커버 DOM 생성 헬퍼 (커버 위에는 어떠한 텍스트도 올리지 않음)
+    function fillCoverBox(container, album) {
+      container.innerHTML = '';
+      const coverSrc = getCoverSrc(album);
+      if (coverSrc) {
+        const img = document.createElement('img');
+        img.src = coverSrc;
+        img.alt = album.title;
+        img.className = 'w-full h-full object-cover';
+        container.appendChild(img);
+      } else {
+        const ph = document.createElement('div');
+        ph.className = 'w-full h-full';
+        ph.style.background = album.gradient;
+        container.appendChild(ph);
+      }
+    }
+
+    // 메인 취향표 카드 렌더링
+    function renderAlbumGrid() {
+      albumGridEl.innerHTML = '';
+
+      ALBUMS.forEach(album => {
+        const selectedTrack = state.selected[album.id];
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'album-row w-full text-left flex items-center gap-3.5 bg-[#FAF9F6] hover:bg-[#F3F2EC] border border-[#ECEAE2] rounded-2xl p-2.5 sm:p-3 focus:outline-none focus:ring-2 focus:ring-[#4A7C6A]/30';
+        btn.addEventListener('click', () => openModal(album.id));
+
+        // 왼쪽 정사각형 앨범 커버 (텍스트 없음)
+        const coverBox = document.createElement('div');
+        coverBox.className = 'w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden shrink-0 border border-black/5 bg-[#EFECE4]';
+        fillCoverBox(coverBox, album);
+
+        // 오른쪽 앨범명 + 선택한 곡 제목 (미선택 시 연한 회색 '미선택')
+        const textDiv = document.createElement('div');
+        textDiv.className = 'flex-1 min-w-0 pr-1';
+
+        const albumName = document.createElement('div');
+        albumName.className = 'text-[11px] font-bold text-[#7D827F] mb-0.5 truncate';
+        albumName.textContent = album.title;
+
+        const trackName = document.createElement('div');
+        if (selectedTrack) {
+          trackName.className = 'text-sm sm:text-[15px] font-extrabold text-[#1F2421] leading-snug break-keep';
+          trackName.textContent = selectedTrack;
+        } else {
+          trackName.className = 'text-xs sm:text-sm font-medium text-[#B5BAB7]';
+          trackName.textContent = '미선택';
+        }
+
+        textDiv.appendChild(albumName);
+        textDiv.appendChild(trackName);
+
+        btn.appendChild(coverBox);
+        btn.appendChild(textDiv);
+        albumGridEl.appendChild(btn);
+      });
+    }
+
+    // 모달 열기
+    function openModal(albumId) {
+      const album = ALBUMS.find(a => a.id === albumId);
+      if (!album) return;
+
+      state.activeAlbumId = albumId;
+      modalAlbumTitleEl.textContent = album.title;
+      fillCoverBox(modalCoverBoxEl, album);
+      modalCoverInputEl.value = '';
+
+      // 트랙 리스트 렌더링
+      modalTrackListEl.innerHTML = '';
+      const currentSelected = state.selected[albumId];
+
+      album.tracks.forEach(track => {
+        const isSelected = currentSelected === track;
+        const tBtn = document.createElement('button');
+        tBtn.type = 'button';
+        tBtn.className = `w-full text-left px-4 py-3 rounded-xl text-sm font-semibold border transition active:scale-[0.985] flex items-center justify-between gap-2 ${
+          isSelected
+            ? 'text-white border-transparent shadow-sm'
+            : 'bg-[#FAF9F6] hover:bg-[#F1F0EA] text-[#2C312E] border-[#E7E5DE]'
+        }`;
+        if (isSelected) {
+          tBtn.style.backgroundColor = album.accentBg;
+        }
+
+        const labelSpan = document.createElement('span');
+        labelSpan.className = 'leading-snug break-keep';
+        labelSpan.textContent = track;
+        tBtn.appendChild(labelSpan);
+
+        if (isSelected) {
+          const check = document.createElement('span');
+          check.className = 'text-xs font-bold shrink-0 opacity-90';
+          check.textContent = '선택됨';
+          tBtn.appendChild(check);
+        }
+
+        tBtn.addEventListener('click', () => {
+          state.selected[albumId] = track;
+          renderAlbumGrid();
+          closeModal();
+        });
+
+        modalTrackListEl.appendChild(tBtn);
+      });
+
+      // 모달 표시 애니메이션
+      modalEl.classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+      requestAnimationFrame(() => {
+        modalBackdropEl.classList.remove('opacity-0');
+        modalBackdropEl.classList.add('opacity-100');
+        modalPanelEl.classList.remove('translate-y-8', 'opacity-0');
+        modalPanelEl.classList.add('translate-y-0', 'opacity-100');
+      });
+    }
+
+    // 모달 닫기
+    function closeModal() {
+      modalBackdropEl.classList.remove('opacity-100');
+      modalBackdropEl.classList.add('opacity-0');
+      modalPanelEl.classList.remove('translate-y-0', 'opacity-100');
+      modalPanelEl.classList.add('translate-y-8', 'opacity-0');
+
+      setTimeout(() => {
+        modalEl.classList.add('hidden');
+        document.body.style.overflow = '';
+        state.activeAlbumId = null;
+      }, 200);
+    }
+
+    // 모달 내부 이벤트
+    modalBackdropEl.addEventListener('click', closeModal);
+    modalCloseBtnEl.addEventListener('click', closeModal);
+
+    // 모달 '선택 안 함' 버튼
+    modalClearBtnEl.addEventListener('click', () => {
+      if (!state.activeAlbumId) return;
+      state.selected[state.activeAlbumId] = null;
+      renderAlbumGrid();
+      closeModal();
+    });
+
+    // 모달 '커버 변경' 파일 업로드
+    modalCoverInputEl.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      const albumId = state.activeAlbumId;
+      if (!file || !albumId) return;
+
+      const reader = new FileReader();
+      reader.onload = function(ev) {
+        state.customCovers[albumId] = ev.target.result;
+        const album = ALBUMS.find(a => a.id === albumId);
+        if (album) {
+          fillCoverBox(modalCoverBoxEl, album);
+        }
+        renderAlbumGrid();
+        showToast('앨범 커버가 변경되었습니다.');
+      };
+      reader.onerror = function() {
+        showToast('이미지를 불러오지 못했습니다.');
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // ESC 키로 모달 닫기
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !modalEl.classList.contains('hidden')) {
+        closeModal();
+      }
+    });
+
+    // 선택 초기화 버튼
+    resetBtnEl.addEventListener('click', () => {
+      ALBUMS.forEach(album => {
+        state.selected[album.id] = null;
+      });
+      renderAlbumGrid();
+      showToast('모든 선택이 초기화되었습니다.');
+    });
+
+    // PNG 이미지 저장 (일부 미선택 상태에서도 저장 가능)
+    async function saveAsImage() {
+      const captureArea = document.getElementById('capture-area');
+      downloadBtnEl.disabled = true;
+      downloadIconEl.classList.add('hidden');
+      downloadSpinnerEl.classList.remove('hidden');
+      downloadTextEl.textContent = '이미지 저장 중...';
+
+      try {
+        const canvas = await html2canvas(captureArea, {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: '#FFFFFF',
+          logging: false
+        });
+
+        const link = document.createElement('a');
+        link.download = 'akmu-playlist.png';
+        link.href = canvas.toDataURL('image/png');
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+
+        showToast('이미지가 저장되었습니다! (akmu-playlist.png)');
+      } catch (err) {
+        console.error(err);
+        showToast('이미지 저장 중 오류가 발생했습니다.');
+      } finally {
+        downloadBtnEl.disabled = false;
+        downloadIconEl.classList.remove('hidden');
+        downloadSpinnerEl.classList.add('hidden');
+        downloadTextEl.textContent = '이미지로 저장하기 (PNG)';
+      }
+    }
+
+    downloadBtnEl.addEventListener('click', saveAsImage);
+
+    // 초기 렌더링
+    renderAlbumGrid();
+  </script>
+</body>
+</html>
